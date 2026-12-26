@@ -1,0 +1,352 @@
+---
+title: "TecnoEje: Analisis de ventas del año 2025 "
+subtitle: "Proyecto final - Transformando datos en información con R y RStudio"
+author: "Marco Antonio Giron Campos"
+date: "`r format(Sys.Date(), '%d de %B de %Y')`"
+output:
+  html_document:
+    toc: yes
+    toc_depth: 2
+    toc_float:
+      collapsed: no
+    number_sections: yes
+    theme: flatly
+  word_document:
+    toc: yes
+    number_sections: yes
+---
+
+```{r setup, include=FALSE}
+# ⚠️ Mientras trabajan pueden dejar echo = TRUE para ver el código.
+#    Para la entrega final, cámbienlo a echo = FALSE.
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.width = 8,
+  fig.height = 4.5
+)
+
+# Librerías
+library(tidyverse)
+library(janitor)
+library(readxl)
+library(lubridate)
+library(scales)
+library(flextable)
+library(ggiraph)
+# library(DT)          # si van a usar tablas interactivas
+
+# Paleta de colores del informe (cámbienla si quieren)
+colores <- c("#2171b5", "#41b6c4", "#78c679", "#fec44f", "#ec7014",
+             "#238b45", "#74a9cf", "#fe9929", "#7fcdbb", "#c7e9b4")
+
+# Estilo de tabla para todo el informe
+ftable <- function(x, titulo = "") {
+  x %>%
+    flextable() %>%
+    theme_vanilla() %>%
+    bg(part = "header", bg = "#2171b5") %>%
+    color(part = "header", color = "white") %>%
+    bold(part = "header") %>%
+    fontsize(size = 10, part = "all") %>%
+    autofit() %>%
+    set_caption(caption = titulo)
+}
+
+# Formato de pesos
+pesos <- function(x) dollar(x, big.mark = ".", decimal.mark = ",")
+```
+
+```{r lectura, include=FALSE}
+# ---------------------------------------------------------------
+# 1. LECTURA DE LOS DATOS
+# ---------------------------------------------------------------
+
+# Escriban aquí la lectura de su base
+
+ventas_orig    <- read_excel("datos_proyecto_final.xlsx", sheet = "ventas")
+clientes_orig  <- read_excel("datos_proyecto_final.xlsx", sheet = "clientes")
+productos      <- read_excel("datos_proyecto_final.xlsx", sheet = "productos")
+
+```
+
+```{r exploracion, include=FALSE}
+# ---------------------------------------------------------------
+# 2. EXPLORACIÓN (este bloque no aparece en el informe, es para ustedes)
+# ---------------------------------------------------------------
+# glimpse(), summary(), count() de las variables de texto, colSums(is.na())
+glimpse(ventas_orig)
+glimpse(clientes_orig)
+glimpse(productos)
+ventas_orig %>% count(canal, sort = TRUE)
+colSums(is.na(ventas_orig))
+colSums(is.na(clientes_orig))
+colSums(is.na(productos))
+
+```
+
+```{r depuracion, include=FALSE}
+# ---------------------------------------------------------------
+# 3. DEPURACIÓN
+# ---------------------------------------------------------------
+# Nombres, duplicados, errores de escritura, valores imposibles, vacíos
+
+n_ventas_orig <- nrow(ventas_orig)
+n_duplicados  <- sum(duplicated(ventas_orig))
+
+ventas <- ventas_orig %>%
+  clean_names() %>%
+  distinct()
+
+
+clientes <- clientes_orig %>%
+  clean_names() %>%
+  mutate(ciudad = str_to_title(str_trim(ciudad)),          
+         genero = str_to_lower(str_trim(genero)),
+         genero = case_when(
+           genero %in% c("f", "femenino")  ~ "Femenino",
+           genero %in% c("m", "masculino") ~ "Masculino"),
+         fecha_de_registro = dmy(fecha_de_registro))
+
+n_variantes_ciudad <- n_distinct(clientes_orig$Ciudad)
+n_sin_edad         <- sum(is.na(clientes$edad))
+n_sin_calificacion <- sum(is.na(ventas$calificacion_compra))
+
+```
+
+```{r transformacion, include=FALSE}
+# ---------------------------------------------------------------
+# 4. TRANSFORMACIÓN Y UNIÓN DE TABLAS
+# ---------------------------------------------------------------
+# Variables nuevas (mutate, case_when, cut, fechas) y joins
+
+meses_cortos <- c("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+
+ventas_completa <- ventas %>%
+  left_join(productos, by = "cod_producto") %>%
+  left_join(clientes, by = "id_cliente") %>%
+  mutate(fecha         = ymd(fecha),
+         mes           = factor(meses_cortos[month(fecha)], levels = meses_cortos),
+         trimestre     = paste0("T", quarter(fecha)),
+         valor_bruto   = precio * cantidad,
+         valor_desc    = valor_bruto * descuento,
+         valor         = valor_bruto - valor_desc,
+         grupo_edad    = cut(edad, breaks = c(17, 25, 35, 50, Inf),
+                             labels = c("18 a 25", "26 a 35", "36 a 50", "Más de 50")),
+         tamano_compra = case_when(
+           valor < 100000  ~ "Menos de $100.000",
+           valor < 500000  ~ "$100.000 a $499.999",
+           valor < 1500000 ~ "$500.000 a $1.499.999",
+           TRUE            ~ "$1.500.000 o más"),
+         tamano_compra = factor(tamano_compra,
+                                levels = c("Menos de $100.000", "$100.000 a $499.999",
+                                           "$500.000 a $1.499.999", "$1.500.000 o más")),
+         antiguedad_dias = as.numeric(fecha - fecha_de_registro))
+
+stopifnot(nrow(ventas_completa) == nrow(ventas))
+
+```
+
+```{r indicadores, include=FALSE}
+# ---------------------------------------------------------------
+# 5. INDICADORES PARA EL TEXTO (los que se van a escribir con código en línea)
+# ---------------------------------------------------------------
+# Ejemplo:
+# total_registros <- nrow(datos)
+
+reg_prod       <-n_distinct(ventas$cod_producto)
+n_ciudad <- n_distinct(clientes$ciudad)
+
+
+total_ventas   <- sum(ventas_completa$valor)
+total_desc     <- sum(ventas_completa$valor_desc)
+n_ventas       <- nrow(ventas_completa)
+n_clientes     <- n_distinct(ventas_completa$id_cliente)
+ticket         <- mean(ventas_completa$valor)
+calif_media    <- mean(ventas_completa$calificacion_compra, na.rm = TRUE)
+
+por_mes <- ventas_completa %>% group_by(mes) %>% summarise(total = sum(valor))
+mes_max <- por_mes %>% slice_max(total, n = 1)
+cat_top <- ventas_completa %>% group_by(categoria) %>% summarise(total = sum(valor)) %>%
+  slice_max(total, n = 1)
+
+```
+
+# Introducción
+
+TecnoEje es una empresa dedicada a la industria tecnologica con ventas en varias ciudades del país, a través de su tienda fisica, página web y Whatsapp.Este informe analiza las ventas de 2025 para responder: ¿cuánto y qué se vende?, ¿cómo se comportan las ventas en el año?, ¿por qué canales compran los clientes? y ¿qué tan satisfechos quedan con sus compras?
+
+# Descripción y depuración de los datos
+
+La base original tenía `r n_ventas_orig` registros de ventas, `r n_clientes` clientes y `r reg_prod` productos. Durante la depuración se encontró que:
+
+  `r n_duplicados` ventas estaban duplicadas (registros idénticos) y se eliminaron, quedando `r n_ventas` ventas.
+  
+  La ciudad de los clientes estaba escrita de `r n_variantes_ciudad` formas diferentes (mayúsculas, minúsculas y espacios al inicio); se unificó en `r n_ciudad` ciudades.
+  
+  El género aparecía como “F”, “Femenino”, “femenino”, “M”, etc.; se unificó en dos categorías.
+  
+ `r n_sin_edad` clientes no tienen edad registrada y `r n_sin_calificacion` ventas no tienen calificación. Estos valores no se reemplazaron: se excluyen solo en los cálculos que usan esas variables.
+
+El valor de cada venta se calculó como:
+$$ \text{Valor} = \text{Precio} \times \text{Cantidad} \times (1 - \text{Descuento})$$
+
+# Resultados
+
+## ¿Cuánto se vendió?
+
+En 2025 TecnoEje realizó 1.500 ventas a 387 clientes, por un total de $608.631.500. El valor promedio por venta fue de $405.754 y los descuentos sumaron $23.883.500.
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  group_by(categoria) %>%
+  summarise(ventas = n(), unidades = sum(cantidad), total = sum(valor)) %>%
+  arrange(desc(total)) %>%
+  mutate(participacion = total / sum(total)) %>%
+  adorn_totals("row") %>%
+  mutate(total = pesos(round(total)), participacion = percent(participacion, 0.1)) %>%
+  rename(Categoría = categoria, Ventas = ventas, Unidades = unidades,
+         `Total vendido` = total, Participación = participacion) %>%
+  ftable("Tabla 1. Ventas por categoría de producto")
+
+```
+
+La mayor parte de las ventas se encuentran concentradas en la categoria de Computadores, seguido por la categoría de celulares, juntas estas 2 categorias representan más del 55% del total de ventas.
+
+```{r}
+# Tabla o gráfico
+
+g_prod <- ventas_completa %>%
+  group_by(producto, categoria) %>%
+  summarise(unidades = sum(cantidad), total = sum(valor), .groups = "drop") %>%
+  mutate(texto = paste0("<b>", producto, "</b><br>Unidades: ", unidades,
+                        "<br>Total: ", pesos(round(total)))) %>%
+  ggplot(aes(x = reorder(producto, total), y = total, fill = categoria)) +
+  geom_col_interactive(aes(tooltip = texto, data_id = producto)) +
+  coord_flip() +
+  scale_fill_manual(values = colores) +
+  scale_y_continuous(labels = pesos) +
+  labs(title = "Total vendido por producto", x = NULL, y = "Total vendido", fill = "Categoría") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+girafe(ggobj = g_prod, width_svg = 8, height_svg = 5.5,
+       options = list(opts_hover(css = "fill:#ec7014;")))
+
+```
+
+Como era de esperar, los 3 productos más vendidos pertenecen a las 2 categorías más vendidas, seguidas por el "monitor de 14 pulgadas"perteneciente a la categoría de pantallas, esto nos indica que la categoría de pantallas posee un producto estrella que representa la mayor parte de ingresos para la categoría, diferenciandose de la categoría de "Accesorios", que a pesar de no poseer ningun producto estrella, la amplia variedad de ellos le permiten ocupar el tercer lugar como categoria con mayores ingresos.
+
+## ¿Cómo se comportaron las ventas en el año?
+
+Las ventas en el año 2025 fueron variavles, experimentando una tendencia alcista entre los meses de abril y junio, con un pico en el mes de junio de \$74.909.500, y una tendencia bajista entre los meses de julio y agosto, con un pico en el mes de agosto de \$32.468.500.
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  group_by(mes) %>%
+  summarise(total = sum(valor), .groups = "drop") %>%
+  ggplot(aes(x = mes, y = total, group=1)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.3) +
+  scale_y_continuous(labels = pesos) +
+  labs(title = "Total vendido por mes", x = NULL, y = "Total vendido") +
+  theme_minimal()
+
+```
+
+
+## ¿Por qué canales y medios de pago compran los clientes?
+
+Las ventas de TecnoEje se encuentran divididas en 3 canales principalmente: Tienda fisica, Página Web y Whatsapp, ordenadas por su participación en las ventas totales.
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  tabyl(ciudad, canal) %>%
+  adorn_totals(c("row", "col")) %>%
+  adorn_percentages("row") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns() %>%
+  rename(Ciudad = ciudad) %>%
+  ftable("Tabla 2. Distribución de las ventas de cada ciudad según el canal")
+
+```
+
+La principal forma de pago es por tarjeta, representando más del 50% de las ventas totales, seguidos por el efectivo 15.7%, Nequi 15.1% y las transferencias 12.3%.
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  count(medio_pago) %>%
+  mutate(porcentaje = n / sum(n)) %>%
+  ggplot(aes(x = 2, y = n, fill = medio_pago)) +
+  geom_col(color = "white") +
+  geom_text(aes(label = percent(porcentaje, 0.1)),
+            position = position_stack(vjust = 0.5), color = "white", size = 3.8) +
+  coord_polar(theta = "y") +
+  xlim(0.5, 2.5) +
+  scale_fill_manual(values = colores) +
+  labs(title = "Ventas según el medio de pago", fill = "Medio de pago") +
+  theme_void()
+
+```
+
+No existe una distinción notable en la distribución del monto de la venta por tipo de cliente, mostrando que cerca del 50% de todas las compras se concentran en montos entre \$100.000 a \$499.999.
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  count(tipo_de_cliente, tamano_compra) %>%
+  group_by(tipo_de_cliente) %>%
+  mutate(porcentaje = n / sum(n)) %>%
+  ungroup() %>%
+  ggplot(aes(x = tipo_de_cliente, y = porcentaje, fill = tamano_compra)) +
+  geom_col() +
+  geom_text(aes(label = percent(porcentaje, 1)),
+            position = position_stack(vjust = 0.5), color = "white", size = 3.5) +
+  scale_fill_manual(values = colores) +
+  scale_y_continuous(labels = percent_format()) +
+  labs(title = "Tamaño de la compra según el tipo de cliente", x = NULL,
+       y = "Porcentaje de las ventas", fill = "Valor de la compra") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+```
+
+## ¿Qué tan satisfechos están los clientes?
+
+La calificación promedio de las compras es de 3.91 sobre 5 (calculada sobre las 1337 ventas que fueron calificadas).
+
+```{r}
+# Tabla o gráfico
+
+ventas_completa %>%
+  filter(!is.na(calificacion_compra)) %>%
+  group_by(canal) %>%
+  summarise(ventas_calificadas = n(),
+            promedio   = round(mean(calificacion_compra), 2),
+            mediana    = median(calificacion_compra),
+            desviacion = round(sd(calificacion_compra), 2),
+            minimo     = min(calificacion_compra),
+            maximo     = max(calificacion_compra)) %>%
+  rename(Canal = canal, `Ventas calificadas` = ventas_calificadas, Promedio = promedio,
+         Mediana = mediana, `Desv. estándar` = desviacion, Mínimo = minimo, Máximo = maximo) %>%
+  ftable("Tabla 3. Estadísticos de la calificación de las compras según el canal")
+
+```
+
+
+# Conclusiones
+
+1. TecnoEje vendió $608.631.500 en 2025, contrandose más del 50% de las ventas en las categorías de computadores y celulares.
+2. Más del 85% de las ventas totales se concentran en la tienda fisica y la pagina web.
+3. Se establece una clasificación promedio de 3.9 de 5, sin diferencia significativa entre canales.
