@@ -17,8 +17,7 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-# ⚠️ Mientras trabajan pueden dejar echo = TRUE para ver el código.
-#    Para la entrega final, cámbienlo a echo = FALSE.
+
 knitr::opts_chunk$set(
   echo = FALSE,
   message = FALSE,
@@ -36,9 +35,8 @@ library(lubridate)
 library(scales)
 library(flextable)
 library(ggiraph)
-# library(DT)          # si van a usar tablas interactivas
 
-# Paleta de colores del informe (cámbienla si quieren)
+# Paleta de colores del informe
 colores <- c("#2171b5", "#41b6c4", "#78c679", "#fec44f", "#ec7014",
              "#238b45", "#74a9cf", "#fe9929", "#7fcdbb", "#c7e9b4")
 
@@ -64,7 +62,6 @@ pesos <- function(x) dollar(x, big.mark = ".", decimal.mark = ",")
 # 1. LECTURA DE LOS DATOS
 # ---------------------------------------------------------------
 
-# Escriban aquí la lectura de su base
 
 ventas_orig    <- read_excel("datos_proyecto_final.xlsx", sheet = "ventas")
 clientes_orig  <- read_excel("datos_proyecto_final.xlsx", sheet = "clientes")
@@ -74,7 +71,7 @@ productos      <- read_excel("datos_proyecto_final.xlsx", sheet = "productos")
 
 ```{r exploracion, include=FALSE}
 # ---------------------------------------------------------------
-# 2. EXPLORACIÓN (este bloque no aparece en el informe, es para ustedes)
+# 2. EXPLORACIÓN
 # ---------------------------------------------------------------
 # glimpse(), summary(), count() de las variables de texto, colSums(is.na())
 glimpse(ventas_orig)
@@ -91,7 +88,6 @@ colSums(is.na(productos))
 # ---------------------------------------------------------------
 # 3. DEPURACIÓN
 # ---------------------------------------------------------------
-# Nombres, duplicados, errores de escritura, valores imposibles, vacíos
 
 n_ventas_orig <- nrow(ventas_orig)
 n_duplicados  <- sum(duplicated(ventas_orig))
@@ -120,7 +116,6 @@ n_sin_calificacion <- sum(is.na(ventas$calificacion_compra))
 # ---------------------------------------------------------------
 # 4. TRANSFORMACIÓN Y UNIÓN DE TABLAS
 # ---------------------------------------------------------------
-# Variables nuevas (mutate, case_when, cut, fechas) y joins
 
 meses_cortos <- c("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
 
@@ -151,10 +146,8 @@ stopifnot(nrow(ventas_completa) == nrow(ventas))
 
 ```{r indicadores, include=FALSE}
 # ---------------------------------------------------------------
-# 5. INDICADORES PARA EL TEXTO (los que se van a escribir con código en línea)
+# 5. INDICADORES PARA EL TEXTO
 # ---------------------------------------------------------------
-# Ejemplo:
-# total_registros <- nrow(datos)
 
 reg_prod       <-n_distinct(ventas$cod_producto)
 n_ciudad <- n_distinct(clientes$ciudad)
@@ -200,7 +193,7 @@ $$ \text{Valor} = \text{Precio} \times \text{Cantidad} \times (1 - \text{Descuen
 En 2025 TecnoEje realizó 1.500 ventas a 387 clientes, por un total de $608.631.500. El valor promedio por venta fue de $405.754 y los descuentos sumaron $23.883.500.
 
 ```{r}
-# Tabla o gráfico
+# Tabla 1
 
 ventas_completa %>%
   group_by(categoria) %>%
@@ -218,7 +211,7 @@ ventas_completa %>%
 La mayor parte de las ventas se encuentran concentradas en la categoria de Computadores, seguido por la categoría de celulares, juntas estas 2 categorias representan más del 55% del total de ventas.
 
 ```{r}
-# Tabla o gráfico
+# Gráfico 1
 
 g_prod <- ventas_completa %>%
   group_by(producto, categoria) %>%
@@ -246,7 +239,7 @@ Como era de esperar, los 3 productos más vendidos pertenecen a las 2 categoría
 Las ventas en el año 2025 fueron variavles, experimentando una tendencia alcista entre los meses de abril y junio, con un pico en el mes de junio de \$74.909.500, y una tendencia bajista entre los meses de julio y agosto, con un pico en el mes de agosto de \$32.468.500.
 
 ```{r}
-# Tabla o gráfico
+# Gráfico 2
 
 ventas_completa %>%
   group_by(mes) %>%
@@ -266,7 +259,7 @@ ventas_completa %>%
 Las ventas de TecnoEje se encuentran divididas en 3 canales principalmente: Tienda fisica, Página Web y Whatsapp, ordenadas por su participación en las ventas totales.
 
 ```{r}
-# Tabla o gráfico
+# Tabla 2
 
 ventas_completa %>%
   tabyl(ciudad, canal) %>%
@@ -282,7 +275,7 @@ ventas_completa %>%
 La principal forma de pago es por tarjeta, representando más del 50% de las ventas totales, seguidos por el efectivo 15.7%, Nequi 15.1% y las transferencias 12.3%.
 
 ```{r}
-# Tabla o gráfico
+# Gráfico 3
 
 ventas_completa %>%
   count(medio_pago) %>%
@@ -302,7 +295,7 @@ ventas_completa %>%
 No existe una distinción notable en la distribución del monto de la venta por tipo de cliente, mostrando que cerca del 50% de todas las compras se concentran en montos entre \$100.000 a \$499.999.
 
 ```{r}
-# Tabla o gráfico
+# Gráfico 4
 
 ventas_completa %>%
   count(tipo_de_cliente, tamano_compra) %>%
@@ -327,7 +320,7 @@ ventas_completa %>%
 La calificación promedio de las compras es de 3.91 sobre 5 (calculada sobre las 1337 ventas que fueron calificadas).
 
 ```{r}
-# Tabla o gráfico
+# Tabla 3
 
 ventas_completa %>%
   filter(!is.na(calificacion_compra)) %>%
